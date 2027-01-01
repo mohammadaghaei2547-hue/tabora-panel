@@ -46,6 +46,16 @@ check('sends X-Content-Type-Options: nosniff',
 check('sends Referrer-Policy', (page.headers.get('referrer-policy') ?? '').length > 0);
 check('sends HSTS', (page.headers.get('strict-transport-security') ?? '').includes('max-age='));
 
+/* ── first-run password setup must not be claimable anonymously ── */
+const takeover = await fetch(`${root}/api/set-password`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ password: 'attacker-chosen-password' }),
+    redirect: 'manual',
+});
+check('anonymous caller cannot claim the first admin password', takeover.status === 401,
+    `status ${takeover.status}`);
+
 /* ── session cookie hardening ── */
 const good = await login(PASSWORD);
 const cookie = good.headers.get('set-cookie') ?? '';
