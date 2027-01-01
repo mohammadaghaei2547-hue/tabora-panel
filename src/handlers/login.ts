@@ -79,9 +79,6 @@ export async function handleChangePassword(
     const authed = await verifySession(request, store);
     const hasPassword = await isPasswordStored(store);
 
-    // Allow the very first password to be set without a session.
-    if (hasPassword && !authed) return unauthorized();
-
     let body: { current?: string; password?: string };
     try {
         body = (await request.json()) as { current?: string; password?: string };
@@ -93,7 +90,16 @@ export async function handleChangePassword(
         return badRequest('New password must be at least 6 characters.');
     }
 
-    if (hasPassword) {
+    if (hasPassword && !authed) return unauthorized();
+
+    // On a fresh deployment there may be no stored hash yet. Do not let the
+    // first unauthenticated visitor claim the admin account: require the
+    // configured bootstrap password (ADMIN_PASSWORD, or the documented
+    // default) before allowing the initial password to be replaced.
+    if (!authed) {
+        const bootstrapValid = await verifyPassword(store, env, body.current ?? '');
+        if (!bootstrapValid) return unauthorized('Current password is incorrect.');
+    } else if (hasPassword) {
         const currentValid = await verifyPassword(store, env, body.current ?? '');
         if (!currentValid) return badRequest('Current password is incorrect.');
     }
